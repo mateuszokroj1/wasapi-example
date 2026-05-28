@@ -2,6 +2,7 @@
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <combaseapi.h>
+#include <functiondiscoverykeys_devpkey.h>
 
 int main()
 {
@@ -16,60 +17,78 @@ int main()
         return -1;
     }
 
-    IMMDeviceEnumerator* device_enumerator = nullptr;
+    IMMDeviceEnumerator *device_enumerator = nullptr;
 
-    hr = CoCreateInstance(CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, IID_IMMDeviceEnumerator, (void**)&device_enumerator);
+    hr = CoCreateInstance(CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, IID_IMMDeviceEnumerator, (void **)&device_enumerator);
 
-if(hr != S_OK)
-{
-    std::cerr << "Failed to create device enumerator." << std::endl;
-    LPVOID lpMsgBuf;
-    if (FormatMessage(
-        FORMAT_MESSAGE_ALLOCATE_BUFFER | 
-        FORMAT_MESSAGE_FROM_SYSTEM |
-        FORMAT_MESSAGE_IGNORE_INSERTS,
-        NULL,
-        hr,
-        MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-        (LPTSTR) &lpMsgBuf,
-        0, NULL) == 0) {
-        MessageBox(NULL, TEXT("FormatMessage failed"), TEXT("Error"), MB_OK);
-        ExitProcess(hr);
+    if (hr != S_OK)
+    {
+        std::cerr << "Failed to create device enumerator." << std::endl;
+        LPVOID lpMsgBuf;
+        if (FormatMessage(
+                FORMAT_MESSAGE_ALLOCATE_BUFFER |
+                    FORMAT_MESSAGE_FROM_SYSTEM |
+                    FORMAT_MESSAGE_IGNORE_INSERTS,
+                NULL,
+                hr,
+                MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+                (LPTSTR)&lpMsgBuf,
+                0, NULL) == 0)
+        {
+            MessageBox(NULL, TEXT("FormatMessage failed"), TEXT("Error"), MB_OK);
+            ExitProcess(hr);
+        }
+
+        MessageBox(NULL, (LPCTSTR)lpMsgBuf, TEXT("Error"), MB_OK);
+
+        return -1;
     }
 
-    MessageBox(NULL, (LPCTSTR)lpMsgBuf, TEXT("Error"), MB_OK);
+    IMMDeviceCollection *device_collection = nullptr;
 
-    return -1;
-}
-
-    IMMDeviceCollection* device_collection = nullptr;
-
-device_enumerator->EnumAudioEndpoints(EDataFlow::eCapture, DEVICE_STATE_ACTIVE, &device_collection);
-UINT device_count = 0;
-device_collection->GetCount(&device_count);
+    device_enumerator->EnumAudioEndpoints(EDataFlow::eAll, DEVICE_STATE_ACTIVE, &device_collection);
+    UINT device_count = 0;
+    device_collection->GetCount(&device_count);
     std::cout << "Device count: " << device_count << std::endl;
 
-for (UINT i = 0; i < device_count; ++i)
-{
-    IMMDevice* device = nullptr;
-device_collection->Item(i, &device);
-    IAudioClient* audio_client = nullptr;
-LPWSTR device_id = nullptr;
-device->GetId(&device_id);
+    for (UINT i = 0; i < device_count; ++i)
+    {
+        IMMDevice *device = nullptr;
+        device_collection->Item(i, &device);
+        
+        LPWSTR device_id = nullptr;
+        device->GetId(&device_id);
 
-std::cout << "Device ID: " << device_id << std::endl;
+        std::wcout << L"Device ID: " << device_id << ", ";
+        CoTaskMemFree(device_id);
 
-    device->Activate(IID_IAudioClient, CLSCTX_ALL, NULL, (void**)&audio_client);
+        IPropertyStore *property_store = nullptr;
+        device->OpenPropertyStore(STGM_READ, &property_store);
 
-    // Do something with the audio client...
+        PROPVARIANT prop_variant;
+        PropVariantInit(&prop_variant);
+        property_store->GetValue(PKEY_Device_FriendlyName, &prop_variant);
+        std::wcout << L"Device Name: " << prop_variant.pwszVal << ", ";
+        PropVariantClear(&prop_variant);
 
-    audio_client->Release();
-    device->Release();
-}
+        property_store->GetValue(PKEY_Device_DeviceDesc, &prop_variant);
+        std::wcout << L"Device Description: " << prop_variant.pwszVal << std::endl;
+        PropVariantClear(&prop_variant);
 
-device_collection->Release();
-device_enumerator->Release();
+        property_store->Release();
 
-CoUninitialize();
+        //IAudioClient *audio_client = nullptr;
+        //device->Activate(IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&audio_client);
+
+        // Do something with the audio client...
+
+        //audio_client->Release();
+        device->Release();
+    }
+
+    device_collection->Release();
+    device_enumerator->Release();
+
+    CoUninitialize();
     return 0;
 }
